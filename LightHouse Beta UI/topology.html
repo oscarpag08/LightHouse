@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LightHouse - Topology RLC Master Pro</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { 
+            --theme-color: #d35400; 
+            --light-color: #f1c40f;
+            --sensor-color: #3498db;
+            --bg-dark: #050508;
+            --glass-border: rgba(211, 84, 0, 0.3);
+            --transition: all 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', 'Segoe UI', sans-serif; cursor: none !important; }
+        
+        body {
+            background-color: var(--bg-dark);
+            color: white;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- MAGNETIC CUSTOM CURSOR --- */
+        #custom-cursor {
+            position: fixed;
+            top: 0; left: 0;
+            width: 8px; height: 8px;
+            background: white;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10000;
+            transform: translate(-50%, -50%);
+            transition: width 0.3s cubic-bezier(0.23, 1, 0.32, 1), 
+                        height 0.3s cubic-bezier(0.23, 1, 0.32, 1), 
+                        border-radius 0.3s cubic-bezier(0.23, 1, 0.32, 1),
+                        background 0.3s, border 0.3s, box-shadow 0.3s,
+                        left 0.25s cubic-bezier(0.23, 1, 0.32, 1),
+                        top 0.25s cubic-bezier(0.23, 1, 0.32, 1);
+            mix-blend-mode: difference;
+        }
+
+        /* Effetto Glow Soffuso (Aura) */
+        #custom-cursor::after {
+            content: '';
+            position: absolute;
+            inset: -20px;
+            background: radial-gradient(circle, rgba(211, 84, 0, 0.3) 0%, transparent 70%);
+            opacity: 0;
+            transition: 0.3s;
+            pointer-events: none;
+        }
+
+        #custom-cursor.snapped {
+            background: transparent;
+            border: 3px solid var(--theme-color); /* PIÙ SPESSO */
+            border-radius: 12px; /* PIÙ ARROTONDATO */
+            mix-blend-mode: normal;
+            box-shadow: 0 0 15px var(--theme-color);
+        }
+
+        #custom-cursor.snapped::after {
+            opacity: 1;
+        }
+
+        /* --- BACKGROUND --- */
+        .glass-bg { position: fixed; inset: 0; z-index: -1; background: #050508; pointer-events: none; }
+        .blob {
+            position: absolute; width: 600px; height: 600px;
+            background: radial-gradient(circle, rgba(211, 84, 0, 0.08) 0%, transparent 70%);
+            filter: blur(100px); border-radius: 50%; animation: float 20s infinite alternate;
+        }
+
+        /* --- NAVBAR --- */
+        .navbar {
+            padding: 20px 40px; background: rgba(255, 255, 255, 0.02); backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--glass-border); display: flex; justify-content: space-between; align-items: center;
+            z-index: 1000; position: relative;
+        }
+        .nav-btn {
+            background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white; padding: 10px 22px; border-radius: 12px; transition: 0.3s;
+            font-size: 13px; font-weight: 600; text-transform: uppercase;
+        }
+        .nav-btn:hover { background: var(--theme-color); }
+
+        /* --- STAGE --- */
+        .scene {
+            flex: 1; position: relative; overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .map-viewport {
+            transition: var(--transition);
+            width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+        }
+
+        .map-container {
+            width: 1200px; height: 900px; background: rgba(255, 255, 255, 0.01);
+            border: 1px solid var(--glass-border); border-radius: 40px; position: relative;
+            background-image: linear-gradient(rgba(211, 84, 0, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(211, 84, 0, 0.05) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        /* SVG Blueprint */
+        .blueprint-svg { width: 100%; height: 100%; stroke: rgba(211, 84, 0, 0.4); stroke-width: 2; fill: none; pointer-events: none; }
+        .wall-main { stroke-width: 4; stroke-linecap: round; }
+        .wall-thin { stroke-width: 1.5; opacity: 0.5; }
+        .furniture { stroke-width: 1; opacity: 0.3; fill: rgba(211, 84, 0, 0.05); }
+
+        /* Nodes */
+        .node {
+            position: absolute; width: 80px; height: 80px; margin-top: -40px; margin-left: -40px;
+            display: flex; align-items: center; justify-content: center; z-index: 500;
+        }
+        .node-inner {
+            width: 24px; height: 24px; background: #fff; border-radius: 4px; box-shadow: 0 0 15px #fff; transition: 0.3s; position: relative;
+        }
+        .node-inner.light { border-radius: 50%; background: var(--light-color); box-shadow: 0 0 15px var(--light-color); }
+        .node-inner.sensor { border-radius: 50%; background: var(--sensor-color); box-shadow: 0 0 15px var(--sensor-color); }
+        .node-inner::after { content: ''; position: absolute; inset: -10px; border: 1px solid var(--theme-color); border-radius: 6px; animation: pulse 2s infinite; opacity: 0.5; }
+        @keyframes pulse { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(2.5); opacity: 0; } }
+
+        /* --- HUD --- */
+        .hud {
+            position: absolute; right: -500px; top: 0; bottom: 0; width: 480px;
+            background: rgba(8, 8, 12, 0.98); backdrop-filter: blur(50px);
+            border-left: 1px solid var(--theme-color); padding: 50px 40px; transition: var(--transition); z-index: 2000;
+        }
+        .hud.active { right: 0; }
+
+        .hud-img-container {
+            width: 100%; height: 320px; background: rgba(255,255,255,0.02); border-radius: 30px;
+            display: flex; align-items: center; justify-content: center; margin-bottom: 35px;
+            border: 1px solid rgba(211, 84, 0, 0.2); overflow: hidden;
+        }
+        #d-img { max-width: 90%; max-height: 90%; object-fit: contain; filter: drop-shadow(0 0 25px var(--theme-color)); }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 20px; padding: 22px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;
+        }
+        .stat-label { font-size: 12px; opacity: 0.6; text-transform: uppercase; }
+        .stat-value { font-size: 18px; font-weight: 800; }
+        .stat-value.ok { color: #2ecc71; }
+        .stat-value.warning { color: var(--light-color); }
+
+        .page-transition {
+            position: fixed; inset: 0; background: #050508; z-index: 9999;
+            display: flex; align-items: center; justify-content: center; transition: opacity 0.4s ease;
+            pointer-events: none;
+        }
+
+    </style>
+</head>
+<body>
+    <div id="custom-cursor"></div>
+
+    <div id="pageTransition" class="page-transition">
+        <div style="color:var(--theme-color); font-weight:bold; letter-spacing:5px; text-transform: uppercase;">SINCRONIZZAZIONE RLC...</div>
+    </div>
+
+    <div class="glass-bg"><div class="blob"></div></div>
+
+    <nav class="navbar">
+        <span style="font-size: 14px; font-weight: 800; letter-spacing: 3px; color: var(--theme-color);">LIGHTHOUSE <span style="color:white; font-weight:300;">TOPOLOGY</span></span>
+        <div>
+            <button class="nav-btn" onclick="navigateTo('interfaccia.html')">Dashboard</button>
+            <button class="nav-btn" onclick="navigateTo('analytics.html')">Analytics</button>
+            <button class="nav-btn" onclick="navigateTo('automations.html')">Automations</button>
+            <button class="nav-btn" onclick="navigateTo('admin.html')">Admin</button>
+        </div>
+    </nav>
+
+    <div class="scene">
+        <div class="map-viewport" id="viewport">
+            <div class="map-container" id="map">
+                <svg class="blueprint-svg" viewBox="0 0 1200 900">
+                    <path class="wall-main" d="M 50,50 L 1150,50 L 1150,850 L 450,850 L 450,400 L 50,400 Z" />
+                    <path class="pathway" d="M 250,180 L 250,400 M 900,50 L 900,850 M 450,400 L 900,400" />
+                    <line class="wall-thin" x1="50" y1="180" x2="450" y2="180" />
+                    <line class="wall-thin" x1="250" y1="50" x2="250" y2="180" />
+                    <line class="wall-thin" x1="900" y1="50" x2="900" y2="850" />
+                    <line class="wall-thin" x1="900" y1="200" x2="1150" y2="200" />
+                    <line class="wall-thin" x1="900" y1="350" x2="1150" y2="350" />
+                    <line class="wall-thin" x1="900" y1="500" x2="1150" y2="500" />
+                    <line class="wall-thin" x1="900" y1="650" x2="1150" y2="650" />
+                    <line class="wall-thin" x1="450" y1="600" x2="900" y2="600" />
+                    <path class="wall-thin" d="M 120,180 A 30,30 0 0,0 150,150" />
+                    <path class="wall-thin" d="M 320,180 A 30,30 0 0,0 350,150" />
+                    <rect class="furniture" x="600" y="250" width="150" height="80" />
+                    <rect class="furniture" x="950" y="100" width="100" height="40" />
+                </svg>
+
+                <div class="node interactive" style="top: 100px; left: 350px;" data-title="LightHouse RLC Hub" onclick="focusNode(this, 'LightHouse RLC Hub', 'Hub Centrale', 'CONNESSO', 'SÌ', '')">
+                    <div class="node-inner"></div>
+                </div>
+                <div class="node interactive" style="top: 450px; left: 675px;" data-title="LightHouse RLC Master" onclick="focusNode(this, 'LightHouse RLC Master', 'Produzione', 'CONNESSO', 'SÌ', '')">
+                    <div class="node-inner"></div>
+                </div>
+                <div class="node interactive light" style="top: 120px; left: 1025px;" data-title="Luce Studio" onclick="focusNode(this, 'Luce Studio', 'Illuminazione', 'CONNESSO', 'SÌ', 'SPENTA')">
+                    <div class="node-inner"></div>
+                </div>
+                <div class="node interactive light" style="top: 450px; left: 520px;" data-title="Luce Soggiorno" onclick="focusNode(this, 'Luce Soggiorno', 'Illuminazione', 'CONNESSO', 'SÌ', 'ACCESA')">
+                    <div class="node-inner"></div>
+                </div>
+                <div class="node interactive sensor" style="top: 300px; left: 550px;" data-title="Sensore Temp" onclick="focusNode(this, 'Sensore Temp', 'Ambiente', 'CONNESSO', 'SÌ', '')">
+                    <div class="node-inner"></div>
+                </div>
+                <div class="node interactive sensor" style="top: 520px; left: 1025px;" data-title="Sensore Umidità" onclick="focusNode(this, 'Sensore Umidità', 'Ambiente', 'CONNESSO', 'NO', '')">
+                    <div class="node-inner"></div>
+                </div>
+                <div class="node interactive" style="top: 750px; left: 600px;" data-title="LightHouse RLC Node" onclick="focusNode(this, 'LightHouse RLC Node', 'Comunicazione', 'CONNESSO', 'SÌ', '')">
+                    <div class="node-inner"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="hud" id="hud">
+            <div style="font-size: 10px; font-weight: 800; color: var(--theme-color); margin-bottom: 25px; letter-spacing: 3px;">TELEMETRIA RLC MASTER</div>
+            <div class="hud-img-container">
+                <img id="d-img" src="Senza_titolo_2026-Apr-29_07-46-54AM-000_CustomizedView23005855306_png_alpha (1).png" alt="RLC Asset">
+            </div>
+            <h2 id="d-name">ASSET NAME</h2>
+            <div id="d-cat" style="font-size: 14px; opacity: 0.5; margin-bottom: 40px; text-transform: uppercase;">Categoria</div>
+            <div class="stat-card">
+                <span class="stat-label">Stato Connessione</span>
+                <span id="d-status" class="stat-value ok">CONNESSO</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Stato Firmware</span>
+                <span id="d-updated" class="stat-value ok">AGGIORNATO</span>
+            </div>
+            <div class="stat-card" id="light-state-row" style="display:none;">
+                <span class="stat-label">Stato Luce</span>
+                <span id="d-light" class="stat-value warning">ACCESA</span>
+            </div>
+            <button class="nav-btn" style="width: 100%; margin-top: 40px; padding: 20px; border-radius: 15px;" onclick="resetView()">Chiudi Diagnostica</button>
+        </div>
+    </div>
+
+    <script>
+        const cursor = document.getElementById('custom-cursor');
+        const viewport = document.getElementById('viewport');
+        const hud = document.getElementById('hud');
+        let snappedTarget = null;
+
+        function updateCursor(e) {
+            if (!snappedTarget) {
+                cursor.style.left = e.clientX + 'px';
+                cursor.style.top = e.clientY + 'px';
+                cursor.style.width = '8px';
+                cursor.style.height = '8px';
+                cursor.classList.remove('snapped');
+            } else {
+                const rect = snappedTarget.getBoundingClientRect();
+                cursor.style.left = (rect.left + rect.width / 2) + 'px';
+                cursor.style.top = (rect.top + rect.height / 2) + 'px';
+                // DIMENSIONE OTTIMIZZATA: Quadrato da 44px
+                const size = 44;
+                cursor.style.width = size + 'px';
+                cursor.style.height = size + 'px';
+                cursor.classList.add('snapped');
+            }
+        }
+
+        window.addEventListener('mousemove', updateCursor);
+
+        document.querySelectorAll('.node.interactive').forEach(el => {
+            el.addEventListener('mouseenter', (e) => {
+                snappedTarget = e.currentTarget;
+                updateCursor(e);
+            });
+            el.addEventListener('mouseleave', () => {
+                snappedTarget = null;
+            });
+        });
+
+        function navigateTo(url) {
+            document.getElementById('pageTransition').style.opacity = '1';
+            setTimeout(() => { window.location.href = url; }, 500);
+        }
+        window.onload = () => { setTimeout(() => { document.getElementById('pageTransition').style.opacity = '0'; }, 300); };
+
+        function focusNode(el, name, cat, status, updated, lightState) {
+            document.getElementById('d-name').innerText = name;
+            document.getElementById('d-cat').innerText = cat;
+            document.getElementById('d-status').innerText = status;
+            document.getElementById('d-status').className = 'stat-value ' + (status === 'CONNESSO' ? 'ok' : 'warning');
+            document.getElementById('d-updated').innerText = updated === 'SÌ' ? 'AGGIORNATO' : 'DA AGGIORNARE';
+            document.getElementById('d-updated').className = 'stat-value ' + (updated === 'SÌ' ? 'ok' : 'warning');
+
+            const lightRow = document.getElementById('light-state-row');
+            if (lightState !== '') {
+                lightRow.style.display = 'flex';
+                document.getElementById('d-light').innerText = lightState;
+            } else {
+                lightRow.style.display = 'none';
+            }
+
+            const x = parseInt(el.style.left);
+            const y = parseInt(el.style.top);
+            const scale = 2.4;
+            const tx = (600 - x) * scale;
+            const ty = (450 - y) * scale;
+
+            viewport.style.transform = `scale(${scale}) translate(${tx/scale}px, ${ty/scale}px)`;
+            hud.classList.add('active');
+            snappedTarget = null;
+        }
+
+        function resetView() {
+            viewport.style.transform = `scale(1) translate(0, 0)`;
+            hud.classList.remove('active');
+        }
+
+        window.addEventListener('keydown', e => { if (e.key === 'Escape') resetView(); });
+    </script>
+</body>
+</html>

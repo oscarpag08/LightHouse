@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LightHouse - Welcome</title>
+    <style>
+        :root {
+            --theme-color: #d35400;
+            --bg-dark: #050508;
+            --glass-bg: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg-dark);
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* --- BACKGROUND BLOBS --- */
+        .bg-layer {
+            position: fixed; inset: 0; z-index: -1;
+            overflow: hidden; pointer-events: none;
+        }
+        .blob {
+            position: absolute; width: 600px; height: 600px;
+            background: radial-gradient(circle, rgba(211, 84, 0, 0.15) 0%, transparent 70%);
+            filter: blur(100px); border-radius: 50%;
+            animation: moveBlob 10s infinite alternate cubic-bezier(0.45, 0, 0.55, 1);
+        }
+        @keyframes moveBlob {
+            from { transform: translate(-10%, -10%) scale(1); }
+            to { transform: translate(15%, 15%) scale(1.2); }
+        }
+
+        /* --- LIQUID GLASS CONTAINER --- */
+        .glass-stage {
+            position: relative;
+            width: 400px; height: 400px;
+            display: flex; align-items: center; justify-content: center;
+            animation: stageAppear 2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes stageAppear {
+            0% { opacity: 0; transform: scale(0.8); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .liquid-lens {
+            position: absolute;
+            inset: 0;
+            background: var(--glass-bg);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border-radius: 50%;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 25px 50px rgba(0,0,0,0.5), inset 0 0 30px rgba(211, 84, 0, 0.1);
+            overflow: hidden;
+        }
+
+        /* Riflesso liquido interno */
+        .lens-glow {
+            position: absolute;
+            top: -50%; left: -50%; width: 200%; height: 200%;
+            background: radial-gradient(circle at center, rgba(211, 84, 0, 0.2) 0%, transparent 50%);
+            animation: glowMove 4s infinite linear;
+        }
+        @keyframes glowMove {
+            0% { transform: translate(-20%, -20%); }
+            50% { transform: translate(20%, 20%); }
+            100% { transform: translate(-20%, -20%); }
+        }
+
+        /* --- LOGO --- */
+        .logo-wrapper {
+            position: relative;
+            z-index: 10;
+            width: 220px;
+            animation: logoFloat 2.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes logoFloat {
+            0% { opacity: 0; transform: translateY(20px) scale(0.9); filter: blur(10px); }
+            100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0px); }
+        }
+
+        .main-logo {
+            width: 100%;
+            filter: drop-shadow(0 0 20px rgba(0,0,0,0.4));
+        }
+
+        /* --- TEXT --- */
+        .tagline {
+            position: absolute;
+            bottom: -60px;
+            text-transform: uppercase;
+            letter-spacing: 8px;
+            font-size: 11px;
+            font-weight: 300;
+            color: white;
+            opacity: 0;
+            animation: textFade 1.5s ease forwards;
+            animation-delay: 0.5s;
+        }
+        @keyframes textFade { to { opacity: 0.5; } }
+
+        /* EXIT ANIMATION */
+        .exit-overlay {
+            position: fixed; inset: 0; background: var(--bg-dark); z-index: 100;
+            opacity: 0; pointer-events: none; transition: 1s;
+        }
+        .exit-overlay.active { opacity: 1; }
+
+    </style>
+</head>
+<body>
+    <div class="bg-layer"><div class="blob"></div></div>
+    
+    <div id="exit" class="exit-overlay"></div>
+
+    <div class="glass-stage">
+        <div class="liquid-lens">
+            <div class="lens-glow"></div>
+        </div>
+        <div class="logo-wrapper">
+            <img src="Logo casa.png" alt="LightHouse" class="main-logo">
+        </div>
+        <div class="tagline">Initialization</div>
+    </div>
+
+    <script>
+        setTimeout(() => {
+            const stage = document.querySelector('.glass-stage');
+            const exit = document.getElementById('exit');
+            
+            // Effetto espansione glow
+            exit.style.background = 'radial-gradient(circle, var(--theme-color) 0%, transparent 70%)';
+            exit.classList.add('active');
+            stage.style.transition = '2s';
+            stage.style.transform = 'scale(1.5)';
+            stage.style.filter = 'blur(50px)';
+            stage.style.opacity = '0';
+
+            setTimeout(() => {
+                window.location.href = 'interfaccia.html';
+            }, 1200);
+        }, 2200);
+    </script>
+</body>
+</html>

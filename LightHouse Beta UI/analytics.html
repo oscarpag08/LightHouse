@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LightHouse - Analytics</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <style>
+        :root { --theme-color: #d35400; --transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1); }
+        * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        
+        body { 
+            background: #0d0d16; min-height: 100vh; margin: 0; 
+            display: flex; flex-direction: column; align-items: center; padding: 0 0 50px 0; 
+            color: white;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Blobs decorativi per l'effetto vetro */
+        .glass-bg {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .blob {
+            position: absolute;
+            width: 500px; height: 500px;
+            background: var(--theme-color);
+            filter: blur(150px);
+            border-radius: 50%;
+            opacity: 0.15;
+            animation: moveBlob 20s infinite alternate;
+        }
+        .blob-2 {
+            background: #3498db;
+            right: -100px; top: 20%;
+            width: 400px; height: 400px;
+            animation-duration: 25s;
+            opacity: 0.1;
+        }
+        @keyframes moveBlob {
+            from { transform: translate(-10%, -10%) scale(1); }
+            to { transform: translate(20%, 20%) scale(1.2); }
+        }
+
+        .navbar { 
+            width: 100%; background: rgba(255,255,255,0.05); 
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            padding: 15px 25px; display: flex; 
+            justify-content: space-between; align-items: center; margin-bottom: 25px; 
+            color: white; border-bottom: 1px solid rgba(255,255,255,0.1); 
+            position: sticky; top: 0; z-index: 100;
+        }
+        .nav-btn { 
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); 
+            color: white; padding: 8px 15px; border-radius: 8px; cursor: pointer; font-size: 11px; 
+            text-transform: uppercase; letter-spacing: 1px; transition: 0.3s;
+        }
+        .nav-btn:hover { background: var(--theme-color); border-color: var(--theme-color); }
+
+        .analytics-grid {
+            display: grid;
+            grid-template-columns: repeat(1, 1fr);
+            gap: 25px;
+            width: 95%;
+            max-width: 1600px;
+            padding: 20px;
+            perspective: 1500px;
+        }
+
+        @media (min-width: 900px) { .analytics-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (min-width: 1400px) { .analytics-grid { grid-template-columns: repeat(3, 1fr); } }
+
+        /* Container per il 3D e il Glow (Analytics) */
+        .stat-wrapper {
+            position: relative;
+            width: 100%;
+            perspective: 1500px;
+            transform-style: preserve-3d;
+            transition: transform 0.1s ease-out, filter 0.5s ease, opacity 0.5s ease;
+            will-change: transform;
+        }
+
+        /* Il bagliore: Sistema a maschera rettangolare per seguire il bordo */
+        .glow-wheel {
+            position: absolute;
+            inset: -25px; /* Spazio esterno per il glow */
+            padding: 25px; /* Area di esclusione (dimensione della card) */
+            border-radius: 40px;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            transform: translateZ(-20px);
+            
+            /* Maschera per non mostrare il glow attraverso la card glassmorphism */
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+        }
+
+        .glow-wheel::after {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 250%; height: 250%; /* Molto grande per coprire gli angoli del rettangolo */
+            background: conic-gradient(from 0deg, 
+                transparent, var(--theme-color), #ffcc00, #ff6600, var(--theme-color), transparent);
+            transform: translate(-50%, -50%) rotate(0deg);
+            filter: blur(35px); /* Glow ammorbidito */
+        }
+
+        .stat-wrapper:hover .glow-wheel {
+            opacity: 0.8;
+        }
+
+        .stat-wrapper:hover .glow-wheel::after {
+            animation: rotateGlowInner 6s linear infinite;
+        }
+
+        @keyframes rotateGlowInner {
+            from { transform: translate(-50%, -50%) rotate(0deg); }
+            to { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.03); 
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 25px;
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            transition: var(--transition);
+            height: 100%;
+            z-index: 5;
+            position: relative;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            
+            /* Animazione di ingresso */
+            animation: cardEntrance 0.8s cubic-bezier(0.165, 0.84, 0.44, 1) backwards;
+        }
+
+        @keyframes cardEntrance {
+            from { opacity: 0; transform: translateY(20px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* Staggered delays for cards */
+        .stat-wrapper:nth-child(1) .stat-card { animation-delay: 0.1s; }
+        .stat-wrapper:nth-child(2) .stat-card { animation-delay: 0.2s; }
+        .stat-wrapper:nth-child(3) .stat-card { animation-delay: 0.3s; }
+        .stat-wrapper:nth-child(4) .stat-card { animation-delay: 0.4s; }
+        .stat-wrapper:nth-child(5) .stat-card { animation-delay: 0.5s; }
+        .stat-wrapper:nth-child(6) .stat-card { animation-delay: 0.6s; }
+
+        .stat-card:hover { 
+            border-color: rgba(255,255,255,0.3); 
+            cursor: grab;
+            box-shadow: 0 15px 45px rgba(0,0,0,0.5);
+        }
+        .stat-card:active { cursor: grabbing; }
+
+        /* Sortable Ghost Class */
+        .sortable-ghost {
+            opacity: 0.3;
+            transform: scale(0.9);
+            filter: grayscale(1);
+        }
+        .sortable-drag {
+            opacity: 0.9;
+            transform: rotate(2deg);
+        }
+
+        /* LIVE Pulse indicator */
+        .live-pulse {
+            width: 8px; height: 8px;
+            background: #2ecc71;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+            box-shadow: 0 0 10px #2ecc71;
+            animation: pulseGreen 1.5s infinite;
+        }
+        @keyframes pulseGreen {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.5); opacity: 0.5; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Fullscreen Modal Analytics (Liquid Glassmorphism) */
+        .analytics-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 10, 20, 0.7);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            z-index: 1000;
+            display: none;
+            flex-direction: column;
+            padding: 50px;
+            color: white;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+        .analytics-modal.active { display: flex; opacity: 1; }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 40px;
+        }
+        .close-modal {
+            font-size: 40px;
+            cursor: pointer;
+            opacity: 0.5;
+            transition: 0.3s;
+        }
+        .close-modal:hover { opacity: 1; color: var(--theme-color); }
+
+        .modal-body {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto auto;
+            gap: 25px;
+            height: auto;
+            overflow-y: auto;
+            padding-bottom: 50px;
+        }
+
+        .modal-card {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 20px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+            animation: fadeInUp 0.6s ease forwards;
+            opacity: 0;
+        }
+
+        /* Forza visibilità quando il modale è attivo per evitare bug di animazione */
+        .analytics-modal.active .modal-card {
+            opacity: 1;
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .modal-card:nth-child(1) { animation-delay: 0.1s; }
+        .modal-card:nth-child(2) { animation-delay: 0.2s; }
+        .modal-card:nth-child(3) { animation-delay: 0.3s; }
+        .modal-card:nth-child(4) { animation-delay: 0.4s; }
+
+        .full-width { grid-column: 1 / -1; }
+
+        .tech-spec {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 14px;
+        }
+        .tech-label { opacity: 0.5; }
+        .tech-value { font-weight: bold; color: var(--theme-color); }
+
+        .radar-box { width: 100%; height: 300px; }
+
+        @media (max-width: 1100px) {
+            .modal-body { grid-template-columns: 1fr; }
+            .analytics-modal { padding: 30px 15px; }
+        }
+
+        .stat-header { display: flex; justify-content: space-between; align-items: flex-start; }
+        .stat-title { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; opacity: 0.6; }
+        .stat-value { font-size: 32px; font-weight: bold; color: var(--theme-color); }
+        .stat-sub { font-size: 12px; opacity: 0.4; }
+
+        .chart-box { width: 100%; height: 200px; position: relative; }
+
+        .log-container {
+            grid-column: 1 / -1;
+            background: rgba(0,0,0,0.3);
+            border-radius: 20px;
+            padding: 20px;
+            border: 1px solid rgba(255,255,255,0.05);
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .integration-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            opacity: 0.8;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+        .integration-badge span {
+            font-size: 14px;
+            letter-spacing: 0.5px;
+        }
+        .logo-siemens { color: #009999; }
+        .logo-schneider { color: #3dcd58; }
+        .logo-abb { color: #ff0000; }
+        .logo-bosch { color: #005691; }
+
+        .log-entry {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-size: 13px;
+            animation: slideInLog 0.4s ease-out forwards;
+        }
+        @keyframes slideInLog {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .log-time { opacity: 0.4; font-family: monospace; }
+        .log-msg { font-weight: 500; }
+        .log-tag { font-size: 10px; padding: 2px 8px; border-radius: 10px; background: var(--theme-color); color: white; }
+
+        /* Scrollbar styling */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        /* Transizione di Pagina */
+        .page-transition {
+            position: fixed; inset: 0; background: #0d0d16; z-index: 9999;
+            pointer-events: none; transition: opacity 0.4s ease;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .page-transition.active { opacity: 1; pointer-events: auto; }
+        .page-transition.hidden { opacity: 0; }
+    </style>
+</head>
+<body>
+    <div id="pageTransition" class="page-transition">
+        <div style="color: var(--theme-color); font-size: 10px; letter-spacing: 5px; font-weight: bold; text-transform: uppercase; animation: pulse 1.5s infinite;">Sincronizzazione</div>
+    </div>
+    <div class="glass-bg">
+        <div class="blob"></div>
+        <div class="blob blob-2"></div>
+    </div>
+
+    <nav class="navbar">
+        <span style="font-size: 14px; font-weight: bold; letter-spacing: 2px; color: var(--theme-color);">LIGHTHOUSE <span style="font-weight: 300; opacity: 0.6; color: white;">ANALYTICS</span></span>
+        <div style="display:flex; gap:10px;">
+            <button class="nav-btn" onclick="navigateTo('interfaccia.html')">Dashboard</button>
+            <button class="nav-btn" onclick="navigateTo('topology.html')">Topology</button>
+            <button class="nav-btn" onclick="navigateTo('automations.html')">Automations</button>
+            <button class="nav-btn" onclick="navigateTo('admin.html')">Admin</button>
+        </div>
+    </nav>
+
+    <div class="analytics-grid">
+        <!-- Widget 1: Consumo Live -->
+        <div class="stat-card">
+            <div class="stat-header">
+                <div>
+                    <div class="integration-badge"><span class="logo-siemens">SIEMENS</span> S7-1200 Link</div>
+                    <div class="stat-title">Consumo Energetico</div>
+                    <div id="live-consumption" class="stat-value">2.4 kW</div>
+                </div>
+                <div class="log-tag" style="background: #2ecc71;"><span class="live-pulse"></span>LIVE</div>
+            </div>
+            <div class="chart-box">
+                <canvas id="consumptionChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Widget 2: Stato Salute -->
+        <div class="stat-card">
+            <div class="stat-header">
+                <div>
+                    <div class="integration-badge"><span class="logo-schneider">SCHNEIDER</span> EcoStruxure</div>
+                    <div class="stat-title">Stato Salute Sistema</div>
+                    <div id="efficiency-value" class="stat-value">94%</div>
+                </div>
+            </div>
+            <div class="chart-box">
+                <canvas id="healthGauge"></canvas>
+            </div>
+        </div>
+
+        <!-- Widget 3: Analisi Risorse -->
+        <div class="stat-card">
+            <div class="stat-header">
+                <div>
+                    <div class="integration-badge"><span class="logo-abb">ABB</span> Ability™ Cloud</div>
+                    <div class="stat-title">Analisi Risorse</div>
+                    <div class="stat-sub">Allocazione dinamica</div>
+                </div>
+            </div>
+            <div class="chart-box">
+                <canvas id="resourcePolarChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Widget 4: Produzione -->
+        <div class="stat-card">
+            <div class="stat-header">
+                <div>
+                    <div class="integration-badge"><span style="color: #f1c40f;">FANUC</span> iQ-Platform</div>
+                    <div class="stat-title">Produzione Totale</div>
+                    <div id="prod-total" class="stat-value">1,240 unità</div>
+                </div>
+            </div>
+            <div style="margin-top: 15px;">
+                <div class="stat-sub">Avanzamento Target (1.500)</div>
+                <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.05); border-radius: 4px; margin-top: 8px; overflow: hidden;">
+                    <div id="prod-progress" style="width: 82%; height: 100%; background: var(--theme-color); transition: 0.5s; box-shadow: 0 0 10px var(--theme-color);"></div>
+                </div>
+            </div>
+            <div class="chart-box" style="height: 100px; margin-top: 20px;">
+                <canvas id="prodChartGrid"></canvas>
+            </div>
+        </div>
+
+        <!-- Widget 5: Anomalie -->
+        <div class="stat-card">
+            <div class="stat-header">
+                <div>
+                    <div class="integration-badge">SISTEMA <span style="color: #fff;">PLC</span> INDIPENDENTE</div>
+                    <div class="stat-title">Rilevamento Anomalie</div>
+                    <div class="stat-sub">Pattern di errore rilevati (size = gravità)</div>
+                </div>
+            </div>
+            <div class="chart-box">
+                <canvas id="anomalyBubbleChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Widget 6: Ambiente -->
+        <div class="stat-card">
+            <div class="stat-header">
+                <div>
+                    <div class="integration-badge"><span class="logo-bosch">BOSCH</span> Sensortec</div>
+                    <div class="stat-title">Monitor Ambiente</div>
+                    <div class="stat-sub">Lab Elettronica (Sensore A1)</div>
+                </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-top: 10px;">
+                <div>
+                    <div class="stat-sub">Temperatura</div>
+                    <div id="temp-val" class="stat-value" style="font-size: 28px;">22.4°C</div>
+                </div>
+                <div>
+                    <div class="stat-sub">Umidità</div>
+                    <div id="hum-val" class="stat-value" style="font-size: 28px; color: #3498db;">45%</div>
+                </div>
+            </div>
+            <div class="chart-box" style="height: 120px; margin-top: 10px;">
+                <canvas id="envChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Widget 6: Produzione -->
+        <div class="stat-card">
+            <div class="stat-header">
+                <div>
+                    <div class="stat-title">Produzione Giornaliera</div>
+                    <div id="prod-total" class="stat-value">1,240 <span style="font-size: 14px; opacity: 0.5;">unità</span></div>
+                </div>
+                <div class="log-tag" style="background: #3498db;">+12%</div>
+            </div>
+            <div style="margin-top: 15px;">
+                <div class="stat-sub">Target: 1,500 unità</div>
+                <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; margin-top: 8px; overflow: hidden;">
+                    <div id="prod-progress" style="width: 82%; height: 100%; background: var(--theme-color); box-shadow: 0 0 10px var(--theme-color);"></div>
+                </div>
+            </div>
+            <div style="margin-top: 20px;">
+                <div class="stat-title">Costi Energetici Stabiliti</div>
+                <div id="cost-val" class="stat-value" style="font-size: 24px;">€ 142.50</div>
+            </div>
+        </div>
+
+        <!-- Log Eventi -->
+        <div class="log-container">
+            <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 15px; opacity: 0.6;">Log Eventi Real-Time</div>
+            <div id="event-log">
+                <!-- Log entries injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Dettagli Analytics -->
+    <div id="analyticsModal" class="analytics-modal">
+        <div class="modal-header">
+            <div>
+                <h1 id="modalTitle" style="margin:0; font-size: 36px; color: var(--theme-color);">Dettaglio Analisi</h1>
+                <p id="modalSubtitle" style="opacity: 0.5; margin: 5px 0 0 0;">Dati granulari aggiornati in tempo reale</p>
+            </div>
+            <div class="close-modal" onclick="closeAnalyticsModal()">&times;</div>
+        </div>
+        <div class="modal-body">
+            <!-- Grafico Principale (Full Width) -->
+            <div class="modal-card full-width">
+                <div class="stat-title" id="mainChartTitle">Andamento Principale</div>
+                <div style="width: 100%; height: 350px; position: relative; margin-top: 20px;">
+                    <canvas id="modalChartMain"></canvas>
+                </div>
+            </div>
+
+            <!-- Dati Tecnici -->
+            <div class="modal-card">
+                <div class="stat-title">Specifiche Tecniche</div>
+                <div id="modalTechSpecs" style="margin-top: 15px;">
+                    <!-- Injected -->
+                </div>
+            </div>
+
+            <!-- Grafico Radar Performance -->
+            <div class="modal-card">
+                <div class="stat-title">Analisi Multivariata</div>
+                <div style="width: 100%; height: 300px; position: relative; margin-top: 20px;">
+                    <canvas id="modalChartRadar"></canvas>
+                </div>
+            </div>
+
+            <!-- Status Alerts -->
+            <div class="modal-card full-width">
+                <div class="stat-title">Alert e Manutenzione Preventiva</div>
+                <div id="modalAlerts" style="margin-top: 15px; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 15px;">
+                    <!-- Injected -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="analytics.js"></script>
+</body>
+</html>

@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LightHouse - Pro Automations</title>
+    <style>
+        :root {
+            --theme-color: #d35400;
+            --bg-dark: #050508;
+            --glass-bg: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+
+        body {
+            background-color: var(--bg-dark);
+            min-height: 100vh; color: white; overflow: hidden;
+            display: flex; flex-direction: column;
+        }
+
+        /* --- BACKGROUND --- */
+        .glass-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+        .blob {
+            position: absolute; width: 800px; height: 800px;
+            background: radial-gradient(circle, rgba(211, 84, 0, 0.12) 0%, transparent 70%);
+            filter: blur(120px); border-radius: 50%; animation: move 25s infinite alternate ease-in-out;
+        }
+        @keyframes move { from { transform: translate(-15%, -15%); } to { transform: translate(15%, 15%); } }
+
+        /* --- NAVBAR --- */
+        .navbar {
+            width: 100%; background: rgba(255,255,255,0.05); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            padding: 15px 25px; display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--glass-border); z-index: 100;
+        }
+        .nav-btn {
+            background: rgba(255,255,255,0.1); border: 1px solid var(--glass-border);
+            color: white; padding: 8px 18px; border-radius: 8px; cursor: pointer; font-size: 11px;
+            text-transform: uppercase; letter-spacing: 1px; transition: 0.3s;
+        }
+        .nav-btn:hover { background: var(--theme-color); border-color: var(--theme-color); transform: translateY(-2px); }
+
+        .dashboard-container { flex: 1; display: flex; flex-direction: column; padding: 15px; gap: 15px; overflow: hidden; }
+
+        /* --- TOP SECTION --- */
+        .top-shortcuts { display: flex; gap: 12px; height: 70px; }
+        .mini-card {
+            flex: 1; background: var(--glass-bg); border: 1px solid var(--glass-border);
+            border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; gap: 10px;
+            backdrop-filter: blur(10px); cursor: pointer; transition: 0.3s;
+        }
+        .mini-card:hover { background: rgba(211, 84, 0, 0.1); border-color: var(--theme-color); transform: translateY(-2px); }
+        .mini-icon { width: 28px; height: 28px; background: rgba(0,0,0,0.4); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 11px; border: 1px solid var(--glass-border); }
+
+        /* --- MAIN WORKSPACE --- */
+        .workspace { flex: 1; display: flex; gap: 15px; overflow: hidden; }
+
+        .node-palette {
+            width: 250px; background: rgba(255,255,255,0.02); border: 1px solid var(--glass-border);
+            border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 8px;
+            backdrop-filter: blur(20px); overflow-y: auto; height: 100%;
+            scrollbar-width: thin; scrollbar-color: var(--theme-color) transparent;
+        }
+        .node-palette::-webkit-scrollbar { width: 4px; }
+        .node-palette::-webkit-scrollbar-thumb { background: var(--theme-color); border-radius: 10px; }
+        
+        .palette-title { font-size: 9px; text-transform: uppercase; letter-spacing: 2px; opacity: 0.4; margin: 12px 0 4px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 4px; }
+        
+        .palette-item {
+            background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border);
+            border-radius: 10px; padding: 10px 12px; cursor: grab; transition: 0.2s;
+            display: flex; align-items: center; gap: 10px; font-size: 12px;
+        }
+        .palette-item:hover { background: rgba(255,255,255,0.08); transform: translateX(5px); }
+        .p-icon { width: 22px; height: 22px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+
+        /* --- STAGE --- */
+        .stage-wrapper { flex: 1; position: relative; background: rgba(0,0,0,0.4); border-radius: 24px; border: 1px solid var(--glass-border); overflow: hidden; }
+        .stage-grid { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 40px 40px; opacity: 0.2; }
+
+        /* --- NODI --- */
+        .node-wrapper { position: absolute; width: 210px; z-index: 5; }
+        .node {
+            position: relative; width: 100%;
+            background: rgba(15, 15, 25, 0.95);
+            border: 1px solid var(--glass-border); border-radius: 14px;
+            display: flex; flex-direction: column; overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            backdrop-filter: blur(15px); cursor: grab; transition: border-color 0.3s;
+        }
+
+        .glow-wheel {
+            position: absolute; top: 50%; left: 50%; width: 250%; height: 250%;
+            background: conic-gradient(from 0deg, transparent 20%, var(--theme-color), transparent 80%);
+            transform: translate(-50%, -50%);
+            filter: blur(60px); opacity: 0; transition: opacity 0.6s ease;
+            pointer-events: none; mix-blend-mode: screen; z-index: 1;
+        }
+        .node:hover .glow-wheel { opacity: 0.5; }
+        .node-content { position: relative; z-index: 10; pointer-events: auto; }
+
+        .node-header { padding: 8px 12px; font-size: 8px; text-transform: uppercase; font-weight: 900; letter-spacing: 2px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .node-body { padding: 12px; position: relative; }
+        .node-title { font-size: 12px; font-weight: 600; margin-bottom: 3px; color: #fff; }
+        .node-meta { font-size: 9px; opacity: 0.4; font-family: monospace; cursor: pointer; padding: 2px 0; }
+        .node-meta:hover { opacity: 1; color: var(--theme-color); }
+
+        .node.trigger .node-header { color: #2ecc71; background: rgba(46, 204, 113, 0.08); }
+        .node.logic .node-header { color: #3498db; background: rgba(52, 152, 219, 0.08); }
+        .node.action .node-header { color: var(--theme-color); background: rgba(211, 84, 0, 0.08); }
+
+        /* PORTE MASSIVE CON HIT-BOX ESTESO */
+        .port {
+            position: absolute; width: 22px; height: 22px;
+            background: #050508; border: 2px solid rgba(255,255,255,0.6);
+            border-radius: 50%; top: 50%; transform: translateY(-50%); z-index: 50;
+            cursor: pointer; transition: 0.3s;
+        }
+        /* Hit-box invisibile per facilitare il click (espansa verso l'esterno) */
+        .port::after {
+            content: ''; position: absolute; top: -15px; bottom: -15px; 
+            left: -15px; right: -15px; border-radius: 50%;
+            background: transparent; z-index: 51;
+        }
+        .port:hover { border-color: var(--theme-color); box-shadow: 0 0 25px var(--theme-color); transform: translateY(-50%) scale(1.2); }
+        .port.in { left: -11px; }
+        .port.out { right: -11px; }
+        .port.selected { background: var(--theme-color); border-color: #fff; box-shadow: 0 0 30px var(--theme-color); animation: pulsePort 1s infinite alternate; }
+        @keyframes pulsePort { from { transform: translateY(-50%) scale(1.1); } to { transform: translateY(-50%) scale(1.3); } }
+
+        /* --- CONNESSIONI --- */
+        .workflow-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+        .path-bg { stroke: rgba(255,255,255,0.05); stroke-width: 4; fill: none; }
+        .path-hit { stroke: transparent; stroke-width: 25; fill: none; pointer-events: auto; }
+
+        .path-active { 
+            stroke: var(--theme-color); stroke-width: 2.5; fill: none; 
+            stroke-dasharray: 12 180; stroke-dashoffset: 0;
+            animation: flowSignal 2.5s infinite linear, fadeInPath 0.6s ease-out;
+            filter: drop-shadow(0 0 5px var(--theme-color));
+        }
+        @keyframes fadeInPath { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Nuova Animazione: Spark sulla punta */
+        .path-new {
+            stroke: var(--theme-color); stroke-width: 3; fill: none;
+            stroke-dasharray: 1000; stroke-dashoffset: 1000;
+            animation: drawTrail 1s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .tip-spark {
+            fill: #fff; filter: drop-shadow(0 0 8px #fff) drop-shadow(0 0 15px var(--theme-color));
+            opacity: 0;
+        }
+        
+        @keyframes drawTrail { to { stroke-dashoffset: 0; } }
+        @keyframes flowSignal { to { stroke-dashoffset: -192; } }
+
+        /* Effetto Bagliore alla creazione */
+        .path-glow-effect {
+            stroke: var(--theme-color); stroke-width: 6; fill: none;
+            filter: blur(8px); opacity: 0;
+            animation: pulseGlow 1.5s ease-out forwards;
+        }
+        @keyframes pulseGlow {
+            0% { opacity: 0; stroke-width: 2; }
+            40% { opacity: 0.9; stroke-width: 12; }
+            100% { opacity: 0; stroke-width: 2; }
+        }
+
+        /* X PIU GRANDE */
+        .delete-btn {
+            position: absolute; width: 30px; height: 30px; background: #c0392b;
+            color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 16px; font-weight: bold; cursor: pointer;
+            border: 2px solid #050508; transition: 0.3s; z-index: 500;
+            opacity: 0; transform: scale(0.5); pointer-events: none;
+        }
+
+        /* --- MODALE --- */
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(15px); display: flex; align-items: center; justify-content: center;
+            z-index: 2000; opacity: 0; pointer-events: none; transition: 0.3s;
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-content {
+            background: rgba(20, 20, 30, 0.95); border: 1px solid var(--glass-border);
+            border-radius: 20px; padding: 40px; width: 400px; text-align: center;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.6); transform: scale(0.9); transition: 0.4s;
+        }
+        .modal-overlay.active .modal-content { transform: scale(1); }
+        .modal-input {
+            width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border);
+            border-radius: 12px; padding: 15px; color: white; font-size: 16px; margin: 25px 0; outline: none; text-align: center;
+        }
+        .modal-input:focus { border-color: var(--theme-color); }
+        .modal-btn {
+            background: var(--theme-color); color: white; border: none;
+            padding: 12px 30px; border-radius: 10px; cursor: pointer; font-weight: 800; text-transform: uppercase;
+        }
+
+        .page-transition { position: fixed; inset: 0; background: #0f0f1b; z-index: 9999; pointer-events: none; transition: 0.4s; opacity: 1; }
+        .page-transition.hidden { opacity: 0; }
+    </style>
+</head>
+<body>
+    <div id="pageTransition" class="page-transition"></div>
+    <div class="glass-bg"><div class="blob"></div></div>
+
+    <div class="modal-overlay" id="editModal">
+        <div class="modal-content">
+            <div style="font-size: 9px; text-transform: uppercase; letter-spacing: 3px; color: var(--theme-color); margin-bottom: 10px;">Configuration</div>
+            <h3 id="modalTitle">Edit Property</h3>
+            <input type="text" id="modalValue" class="modal-input">
+            <button class="modal-btn" onclick="saveNodeEdit()">Save Changes</button>
+        </div>
+    </div>
+
+    <nav class="navbar">
+        <span style="font-size: 14px; font-weight: bold; letter-spacing: 2px; color: var(--theme-color);">LIGHTHOUSE <span style="font-weight: 300; opacity: 0.6; color: white;">AUTOMATIONS</span></span>
+        <div style="display:flex; gap:10px;">
+            <button class="nav-btn" onclick="navigateTo('interfaccia.html')">Dashboard</button>
+            <button class="nav-btn" onclick="navigateTo('analytics.html')">Analytics</button>
+            <button class="nav-btn" onclick="navigateTo('topology.html')">Topology</button>
+            <button class="nav-btn" onclick="navigateTo('admin.html')">Admin</button>
+        </div>
+    </nav>
+
+    <div class="dashboard-container">
+        <div class="top-shortcuts">
+            <div class="mini-card" onclick="triggerAutomation('Full Power')">
+                <div class="mini-icon">⚡</div>
+                <div><div style="font-size: 11px; font-weight: 700;">Full Power</div><div style="font-size: 8px; opacity: 0.4;">MAX PERFORMANCE</div></div>
+            </div>
+            <div class="mini-card" onclick="triggerAutomation('Night Guard')">
+                <div class="mini-icon">🌙</div>
+                <div><div style="font-size: 11px; font-weight: 700;">Night Guard</div><div style="font-size: 8px; opacity: 0.4;">SECURITY ACTIVE</div></div>
+            </div>
+            <div class="mini-card" onclick="triggerAutomation('Eco Cycle')">
+                <div class="mini-icon">♻️</div>
+                <div><div style="font-size: 11px; font-weight: 700;">Eco Cycle</div><div style="font-size: 8px; opacity: 0.4;">GREEN OPS</div></div>
+            </div>
+        </div>
+
+        <div class="workspace">
+            <div class="node-palette">
+                <div class="palette-title">Sensors</div>
+                <div class="palette-item" draggable="true" data-type="trigger" data-title="Motion Sensor" data-meta="REF: SNSR-M1">
+                    <div class="p-icon" style="background: rgba(46, 204, 113, 0.15); color: #2ecc71;">🏃</div><span>Motion Detect</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="trigger" data-title="Temp Sensor" data-meta="VAL: 22°C">
+                    <div class="p-icon" style="background: rgba(46, 204, 113, 0.15); color: #2ecc71;">🌡️</div><span>Temp Sensor</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="trigger" data-title="Humidity" data-meta="VAL: 40%">
+                    <div class="p-icon" style="background: rgba(46, 204, 113, 0.15); color: #2ecc71;">💧</div><span>Humidity</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="trigger" data-title="Smoke" data-meta="ST: CLEAR">
+                    <div class="p-icon" style="background: rgba(46, 204, 113, 0.15); color: #2ecc71;">💨</div><span>Smoke Detect</span>
+                </div>
+
+                <div class="palette-title">Logic & Control</div>
+                <div class="palette-item" draggable="true" data-type="logic" data-title="AND Gate" data-meta="MODE: STRICT">
+                    <div class="p-icon" style="background: rgba(52, 152, 219, 0.15); color: #3498db;">&</div><span>AND Gate</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="logic" data-title="OR Gate" data-meta="MODE: ANY">
+                    <div class="p-icon" style="background: rgba(52, 152, 219, 0.15); color: #3498db;">|</div><span>OR Gate</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="logic" data-title="Delay 5s" data-meta="SEC: 5.0">
+                    <div class="p-icon" style="background: rgba(52, 152, 219, 0.15); color: #3498db;">⏳</div><span>Delay Node</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="logic" data-title="Counter" data-meta="COUNT: 0">
+                    <div class="p-icon" style="background: rgba(52, 152, 219, 0.15); color: #3498db;">🔢</div><span>Counter</span>
+                </div>
+
+                <div class="palette-title">Actions</div>
+                <div class="palette-item" draggable="true" data-type="action" data-title="Email Alert" data-meta="TO: ADMIN">
+                    <div class="p-icon" style="background: rgba(211, 84, 0, 0.15); color: #d35400;">📧</div><span>Email Alert</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="action" data-title="Siren Alarm" data-meta="VOL: 100%">
+                    <div class="p-icon" style="background: rgba(211, 84, 0, 0.15); color: #d35400;">🚨</div><span>Siren Alarm</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="action" data-title="Fan Control" data-meta="RPM: 2000">
+                    <div class="p-icon" style="background: rgba(211, 84, 0, 0.15); color: #d35400;">🌀</div><span>Fan Control</span>
+                </div>
+                <div class="palette-item" draggable="true" data-type="action" data-title="Lock System" data-meta="ST: SECURE">
+                    <div class="p-icon" style="background: rgba(211, 84, 0, 0.15); color: #d35400;">🔐</div><span>Lock Doors</span>
+                </div>
+            </div>
+
+            <div class="stage-wrapper" id="stage">
+                <div class="stage-grid"></div>
+                <svg class="workflow-svg" id="svg-canvas"></svg>
+                <div id="ui-layer" style="position: absolute; inset: 0; pointer-events: none;"></div>
+
+                <!-- TRIGGER SECTION (LEFT) -->
+                <div class="node-wrapper" id="node-boot" style="top: 40px; left: 40px;">
+                    <div class="node trigger" onmousemove="updateNodeGlow(event, this)">
+                        <div class="glow-wheel"></div>
+                        <div class="node-content">
+                            <div class="node-header"><span>SYSTEM</span></div>
+                            <div class="node-body"><div class="node-title">Boot Manager</div><div class="node-meta" onclick="openEditModal('node-boot')">ST: ACTIVE</div></div>
+                        </div>
+                        <div class="port out" onclick="handlePortClick(event, this, 'node-boot', 'out')"></div>
+                    </div>
+                </div>
+
+                <div class="node-wrapper" id="node-temp" style="top: 180px; left: 40px;">
+                    <div class="node trigger" onmousemove="updateNodeGlow(event, this)">
+                        <div class="glow-wheel"></div>
+                        <div class="node-content">
+                            <div class="node-header"><span>SENSOR</span></div>
+                            <div class="node-body"><div class="node-title">Zone A Temp</div><div class="node-meta" onclick="openEditModal('node-temp')">THR: 45°C</div></div>
+                        </div>
+                        <div class="port out" onclick="handlePortClick(event, this, 'node-temp', 'out')"></div>
+                    </div>
+                </div>
+
+                <div class="node-wrapper" id="node-motion" style="top: 320px; left: 40px;">
+                    <div class="node trigger" onmousemove="updateNodeGlow(event, this)">
+                        <div class="glow-wheel"></div>
+                        <div class="node-content">
+                            <div class="node-header"><span>SECURITY</span></div>
+                            <div class="node-body"><div class="node-title">Motion Det.</div><div class="node-meta" onclick="openEditModal('node-motion')">REF: AREA_4</div></div>
+                        </div>
+                        <div class="port out" onclick="handlePortClick(event, this, 'node-motion', 'out')"></div>
+                    </div>
+                </div>
+
+                <!-- LOGIC SECTION (MIDDLE) -->
+                <div class="node-wrapper" id="node-and" style="top: 110px; left: 300px;">
+                    <div class="node logic" onmousemove="updateNodeGlow(event, this)">
+                        <div class="glow-wheel"></div>
+                        <div class="node-content">
+                            <div class="node-header"><span>LOGIC</span></div>
+                            <div class="node-body"><div class="node-title">AND Gate</div><div class="node-meta" onclick="openEditModal('node-and')">STRICT MODE</div></div>
+                        </div>
+                        <div class="port in" onclick="handlePortClick(event, this, 'node-and', 'in')"></div>
+                        <div class="port out" onclick="handlePortClick(event, this, 'node-and', 'out')"></div>
+                    </div>
+                </div>
+
+                <div class="node-wrapper" id="node-delay" style="top: 250px; left: 300px;">
+                    <div class="node logic" onmousemove="updateNodeGlow(event, this)">
+                        <div class="glow-wheel"></div>
+                        <div class="node-content">
+                            <div class="node-header"><span>TIME</span></div>
+                            <div class="node-body"><div class="node-title">Wait 3s</div><div class="node-meta" onclick="openEditModal('node-delay')">DUR: 3000ms</div></div>
+                        </div>
+                        <div class="port in" onclick="handlePortClick(event, this, 'node-delay', 'in')"></div>
+                        <div class="port out" onclick="handlePortClick(event, this, 'node-delay', 'out')"></div>
+                    </div>
+                </div>
+
+                <!-- ACTION SECTION (RIGHT) -->
+                <div class="node-wrapper" id="node-fan" style="top: 40px; left: 560px;">
+                    <div class="node action" onmousemove="updateNodeGlow(event, this)">
+                        <div class="glow-wheel"></div>
+                        <div class="node-content">
+                            <div class="node-header"><span>HVAC</span></div>
+                            <div class="node-body"><div class="node-title">Fan Boost</div><div class="node-meta" onclick="openEditModal('node-fan')">MAX SPEED</div></div>
+                        </div>
+                        <div class="port in" onclick="handlePortClick(event, this, 'node-fan', 'in')"></div>
+                    </div>
+                </div>
+
+                <div class="node-wrapper" id="node-alert" style="top: 180px; left: 560px;">
+                    <div class="node action" onmousemove="updateNodeGlow(event, this)">
+                        <div class="glow-wheel"></div>
+                        <div class="node-content">
+                            <div class="node-header"><span>ALERT</span></div>
+                            <div class="node-body"><div class="node-title">Email Adm</div><div class="node-meta" onclick="openEditModal('node-alert')">TO: ADMIN_A</div></div>
+                        </div>
+                        <div class="port in" onclick="handlePortClick(event, this, 'node-alert', 'in')"></div>
+                    </div>
+                </div>
+
+                <div class="node-wrapper" id="node-lock" style="top: 320px; left: 560px;">
+                    <div class="node action" onmousemove="updateNodeGlow(event, this)">
+                        <div class="glow-wheel"></div>
+                        <div class="node-content">
+                            <div class="node-header"><span>SAFETY</span></div>
+                            <div class="node-body"><div class="node-title">Lock Doors</div><div class="node-meta" onclick="openEditModal('node-lock')">MODE: TOTAL</div></div>
+                        </div>
+                        <div class="port in" onclick="handlePortClick(event, this, 'node-lock', 'in')"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let connections = [];
+        let selectedPort = null;
+        let draggingWrap = null;
+        let dragOffset = { x: 0, y: 0 };
+        let currentEditingNode = null;
+
+        const stage = document.getElementById('stage');
+        const canvas = document.getElementById('svg-canvas');
+        const uiLayer = document.getElementById('ui-layer');
+
+        function navigateTo(url) {
+            const overlay = document.getElementById('pageTransition');
+            overlay.classList.remove('hidden');
+            setTimeout(() => { window.location.href = url; }, 400);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => { document.getElementById('pageTransition').classList.add('hidden'); }, 300);
+            bindNodeEvents(document.querySelectorAll('.node-wrapper'));
+        });
+
+        function updateNodeGlow(e, node) {
+            const glow = node.querySelector('.glow-wheel');
+            if (glow) {
+                const rect = node.getBoundingClientRect();
+                glow.style.left = `${e.clientX - rect.left}px`;
+                glow.style.top = `${e.clientY - rect.top}px`;
+            }
+        }
+
+        function bindNodeEvents(elements) {
+            elements.forEach(wrap => {
+                const node = wrap.querySelector('.node');
+                node.addEventListener('mousedown', e => {
+                    if (e.target.classList.contains('port') || e.target.classList.contains('node-meta')) return;
+                    draggingWrap = wrap;
+                    const rect = wrap.getBoundingClientRect();
+                    dragOffset.x = e.clientX - rect.left;
+                    dragOffset.y = e.clientY - rect.top;
+                    wrap.style.zIndex = 1000;
+                });
+            });
+        }
+
+        function openEditModal(nodeId) {
+            currentEditingNode = nodeId;
+            const node = document.getElementById(nodeId);
+            const meta = node.querySelector('.node-meta').innerText;
+            document.getElementById('modalTitle').innerText = "Configure " + node.querySelector('.node-title').innerText;
+            document.getElementById('modalValue').value = meta;
+            document.getElementById('editModal').classList.add('active');
+        }
+
+        function saveNodeEdit() {
+            if (currentEditingNode) {
+                const val = document.getElementById('modalValue').value;
+                document.getElementById(currentEditingNode).querySelector('.node-meta').innerText = val;
+                document.getElementById('editModal').classList.remove('active');
+            }
+        }
+
+        function handlePortClick(e, portEl, nodeId, type) {
+            e.stopPropagation();
+            if (selectedPort) {
+                if (selectedPort.nodeId === nodeId) {
+                    selectedPort.el.classList.remove('selected');
+                    selectedPort = null;
+                    return;
+                }
+                if (selectedPort.type !== type) {
+                    const from = type === 'out' ? nodeId : selectedPort.nodeId;
+                    const to = type === 'in' ? nodeId : selectedPort.nodeId;
+                    connections.push({ from, to, isNew: true });
+                    drawConnections();
+                    
+                    setTimeout(() => {
+                        const c = connections.find(cn => cn.from === from && cn.to === to && cn.isNew);
+                        if (c) c.isNew = false;
+                        drawConnections();
+                    }, 1100);
+
+                    selectedPort.el.classList.remove('selected');
+                    selectedPort = null;
+                } else {
+                    selectedPort.el.classList.remove('selected');
+                    selectedPort = { el: portEl, nodeId, type };
+                    portEl.classList.add('selected');
+                }
+            } else {
+                selectedPort = { el: portEl, nodeId, type };
+                portEl.classList.add('selected');
+            }
+        }
+
+        window.addEventListener('mousemove', e => {
+            if (!draggingWrap) return;
+            const sRect = stage.getBoundingClientRect();
+            draggingWrap.style.left = (e.clientX - sRect.left - dragOffset.x) + 'px';
+            draggingWrap.style.top = (e.clientY - sRect.top - dragOffset.y) + 'px';
+            drawConnections();
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (draggingWrap) { draggingWrap.style.zIndex = 5; draggingWrap = null; }
+        });
+
+        function drawConnections() {
+            canvas.innerHTML = '';
+            uiLayer.innerHTML = '';
+            const sRect = stage.getBoundingClientRect();
+
+            connections.forEach((conn, index) => {
+                const elFrom = document.getElementById(conn.from);
+                const elTo = document.getElementById(conn.to);
+                if (!elFrom || !elTo) return;
+
+                const pOut = elFrom.querySelector('.port.out');
+                const pIn = elTo.querySelector('.port.in');
+                const rOut = pOut.getBoundingClientRect();
+                const rIn = pIn.getBoundingClientRect();
+
+                const x1 = rOut.left - sRect.left + 9;
+                const y1 = rOut.top - sRect.top + 9;
+                const x2 = rIn.left - sRect.left + 9;
+                const y2 = rIn.top - sRect.top + 9;
+                const cpX = x1 + (x2 - x1) / 2;
+
+                const d = `M ${x1},${y1} C ${cpX},${y1} ${cpX},${y2} ${x2},${y2}`;
+
+                const bg = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                bg.setAttribute("d", d); bg.setAttribute("class", "path-bg");
+                canvas.appendChild(bg);
+
+                const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                hit.setAttribute("d", d); hit.setAttribute("class", "path-hit");
+                canvas.appendChild(hit);
+
+                if (conn.isNew) {
+                    // Tracciato Glow pulsante
+                    const glow = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    glow.setAttribute("d", d); glow.setAttribute("class", "path-glow-effect");
+                    canvas.appendChild(glow);
+
+                    const pNew = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    pNew.setAttribute("d", d); pNew.setAttribute("class", "path-new");
+                    pNew.id = 'path-new-' + index;
+                    canvas.appendChild(pNew);
+                    
+                    // Spark sulla punta
+                    const spark = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    spark.setAttribute("r", "5");
+                    spark.setAttribute("class", "tip-spark");
+                    canvas.appendChild(spark);
+                    
+                    // Animazione manuale spark
+                    const length = pNew.getTotalLength();
+                    let start = null;
+                    function animSpark(timestamp) {
+                        if (!start) start = timestamp;
+                        let progress = (timestamp - start) / 1000; // 1s anim
+                        if (progress > 1) progress = 1;
+                        
+                        const point = pNew.getPointAtLength(progress * length);
+                        spark.setAttribute("cx", point.x);
+                        spark.setAttribute("cy", point.y);
+                        spark.style.opacity = progress < 0.95 ? "1" : "0";
+                        
+                        if (progress < 1) requestAnimationFrame(animSpark);
+                        else spark.remove();
+                    }
+                    requestAnimationFrame(animSpark);
+
+                } else {
+                    const active = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    active.setAttribute("d", d); active.setAttribute("class", "path-active");
+                    canvas.appendChild(active);
+                }
+
+                const btn = document.createElement('div');
+                btn.className = 'delete-btn'; btn.innerHTML = '×';
+                btn.style.left = (cpX - 14) + 'px';
+                btn.style.top = (y1 + (y2 - y1) / 2 - 14) + 'px';
+                btn.onclick = () => { connections.splice(index, 1); drawConnections(); };
+                
+                hit.onmouseenter = () => btn.style.opacity = "1";
+                hit.onmouseleave = (e) => { if (e.relatedTarget !== btn) btn.style.opacity = "0"; };
+                btn.onmouseenter = () => btn.style.opacity = "1";
+                btn.onmouseleave = () => btn.style.opacity = "0";
+
+                uiLayer.appendChild(btn);
+            });
+        }
+
+        stage.addEventListener('dragover', e => e.preventDefault());
+        stage.addEventListener('drop', e => {
+            const data = JSON.parse(e.dataTransfer.getData('node-data'));
+            const sRect = stage.getBoundingClientRect();
+            const id = 'node-' + Date.now();
+            const wrap = document.createElement('div');
+            wrap.className = 'node-wrapper'; wrap.id = id;
+            wrap.style.left = (e.clientX - sRect.left - 105) + 'px';
+            wrap.style.top = (e.clientY - sRect.top - 45) + 'px';
+            wrap.innerHTML = `
+                <div class="node ${data.type}" onmousemove="updateNodeGlow(event, this)">
+                    <div class="glow-wheel"></div>
+                    <div class="node-content">
+                        <div class="node-header"><span>${data.type.toUpperCase()}</span></div>
+                        <div class="node-body">
+                            <div class="node-title">${data.title}</div>
+                            <div class="node-meta" onclick="openEditModal('${id}')">${data.meta}</div>
+                        </div>
+                    </div>
+                    ${data.type !== 'action' ? `<div class="port out" onclick="handlePortClick(event, this, '${id}', 'out')"></div>` : ''}
+                    ${data.type !== 'trigger' ? `<div class="port in" onclick="handlePortClick(event, this, '${id}', 'in')"></div>` : ''}
+                </div>
+            `;
+            stage.appendChild(wrap);
+            bindNodeEvents([wrap]);
+        });
+
+        document.querySelectorAll('.palette-item').forEach(item => {
+            item.addEventListener('dragstart', e => {
+                const data = { type: item.dataset.type, title: item.dataset.title, meta: item.dataset.meta };
+                e.dataTransfer.setData('node-data', JSON.stringify(data));
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LightHouse</title>
+    <style>
+        :root { --theme-color: #d35400; --transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1); }
+        * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        
+        body { 
+            background: #0f0f1b; min-height: 100vh; margin: 0; 
+            display: flex; flex-direction: column; align-items: center; padding: 0 0 50px 0; 
+        }
+
+        /* Navbar adattata alla larghezza dello schermo */
+        .navbar { 
+            width: 100%; background: rgba(255,255,255,0.05); 
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            padding: 15px 25px; display: flex; 
+            justify-content: space-between; align-items: center; margin-bottom: 25px; 
+            color: white; border-bottom: 1px solid rgba(255,255,255,0.1); 
+            position: sticky; top: 0; z-index: 100;
+        }
+        .nav-btn { 
+            background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); 
+            color: white; padding: 8px 15px; border-radius: 8px; cursor: pointer; font-size: 11px; 
+            text-transform: uppercase; letter-spacing: 1px; transition: 0.3s;
+        }
+
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(1, 1fr);
+            gap: 30px;
+            width: 95%;
+            max-width: 1800px;
+            padding: 20px;
+            justify-items: center;
+            perspective: 1500px; /* Spazio 3D per l'effetto tilt */
+        }
+
+        @media (min-width: 768px) { .cards-grid { grid-template-columns: repeat(2, 1fr); } }
+        @media (min-width: 1100px) { .cards-grid { grid-template-columns: repeat(3, 1fr); } }
+        @media (min-width: 1450px) { .cards-grid { grid-template-columns: repeat(4, 1fr); } }
+        @media (min-width: 1800px) { .cards-grid { grid-template-columns: repeat(5, 1fr); } }
+
+        /* Container per il 3D e il Glow */
+        .card-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 380px;
+            height: 500px;
+            perspective: 1500px;
+            transform-style: preserve-3d;
+            transition: transform 0.1s ease-out, filter 0.5s ease, opacity 0.5s ease;
+            will-change: transform;
+        }
+
+        /* Stato Reboot: disattiva interazioni, selezione e toglie colore */
+        .card-wrapper.rebooting, .card-wrapper.rebooting * {
+            pointer-events: none !important;
+            user-select: none !important;
+            -webkit-user-select: none !important;
+        }
+        .card-wrapper.rebooting {
+            filter: grayscale(1) blur(2px);
+            opacity: 0.5;
+        }
+
+        /* Il bagliore: ripristino effetto blob continuo */
+        .glow-wheel {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 110%; height: 110%;
+            background: conic-gradient(from 0deg, 
+                var(--theme-color), #ffcc00, #ff6600, #ff3300, 
+                var(--theme-color), #ffcc00, #ff6600, #ff3300, 
+                var(--theme-color));
+            transform: translate(-50%, -50%) translateZ(-10px) rotate(0deg);
+            border-radius: 50%;
+            filter: blur(45px); /* Bagliore ampio e morbido */
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .card-wrapper:hover .glow-wheel {
+            opacity: 0.6;
+            animation: rotateGlow 10s linear infinite;
+        }
+
+        @keyframes rotateGlow {
+            from { transform: translate(-50%, -50%) translateZ(-10px) rotate(0deg); }
+            to { transform: translate(-50%, -50%) translateZ(-10px) rotate(360deg); }
+        }
+
+        /* Card Principale */
+        .card { 
+            position: relative; width: 100%; height: 100%; 
+            border-radius: 25px; overflow: hidden; /* Torniamo all'overflow hidden sicuro */
+            border: 2px solid var(--theme-color); 
+            box-shadow: 0 20px 50px rgba(0,0,0,0.7); 
+            background-size: cover;
+            background-position: center;
+            display: flex; flex-direction: column; justify-content: flex-end; 
+            transition: box-shadow 0.4s ease, border-color 0.4s ease, opacity 0.4s ease, filter 0.4s ease;
+            z-index: 1;
+            background-color: #0f0f1b;
+        }
+        .card:hover { 
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8);
+            border-color: #ff6600;
+        }
+
+        /* Effetto risalto ultra-subtle: scurisce appena le altre card */
+        .cards-grid:hover .card {
+            opacity: 0.95;
+            filter: brightness(0.9);
+        }
+        .cards-grid:hover .card:hover {
+            opacity: 1;
+            filter: brightness(1.05);
+        }
+
+        /* Tasto 3 puntini con SFONDO SFOCATO (Glassmorphism) */
+        .menu-dots-container {
+            position: absolute; top: 20px; right: 20px; z-index: 25;
+            width: 44px; height: 44px;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: var(--transition);
+        }
+        .menu-dots-container:hover {
+            background: rgba(211, 84, 0, 0.6);
+            transform: scale(1.1);
+        }
+        .menu-dots { 
+            color: white; font-size: 26px; line-height: 1;
+            transition: var(--transition);
+            pointer-events: none;
+        }
+        .menu-active .menu-dots { transform: rotate(90deg); color: white; }
+        .menu-active { background: var(--theme-color) !important; border-color: var(--theme-color); }
+
+        /* Overlay Dettagli */
+        .details-overlay { 
+            position: absolute; inset: 0; background: rgba(10,10,20,0.95); 
+            backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+            z-index: 20; flex-direction: column; padding: 30px; color: white; 
+            display: flex; transform: translateY(100%); transition: var(--transition);
+            opacity: 0; pointer-events: none;
+            border-radius: 23px; /* Pareggia il bordo della card */
+        }
+        .details-overlay.active { transform: translateY(0); opacity: 1; pointer-events: auto; }
+
+        /* Grafico Area */
+        .chart-container { 
+            width: 100%; height: 130px; margin: 20px 0 55px 0; 
+            position: relative; border-bottom: 1px solid rgba(255,255,255,0.2); 
+        }
+
+        .card-content { 
+            padding: 50px 30px 30px 30px; 
+            background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.85) 45%, rgba(0,0,0,1) 100%); 
+            backdrop-filter: blur(4px); color: white; 
+            pointer-events: none;
+            border-radius: 0 0 23px 23px; /* Arrotonda il fondo del gradiente */
+        }
+        .card-content * { pointer-events: auto; }
+        
+        h2 { margin: 0 0 10px 0; font-size: 24px; font-weight: 600; letter-spacing: -0.5px; }
+        .room-status { font-size: 12px; color: var(--theme-color); font-weight: bold; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 1px; }
+        .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+        
+        .led { width: 14px; height: 14px; border-radius: 50%; background: #333; transition: 0.4s; }
+        .led-on { 
+            background: #f1c40f; 
+            box-shadow: 0 0 15px 5px rgba(241, 196, 15, 0.5), 0 0 5px rgba(255, 255, 255, 0.8); 
+        }
+
+        .switch { position: relative; width: 55px; height: 28px; display: inline-block; cursor: pointer; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { 
+            position: absolute; cursor: pointer; inset: 0; background: #333; 
+            border-radius: 34px; transition: 0.4s; 
+        }
+        .slider:before { 
+            position: absolute; content: ""; height: 20px; width: 20px; 
+            left: 4px; bottom: 4px; background: white; border-radius: 50%; transition: 0.4s; 
+        }
+        input:checked + .slider { background: var(--theme-color); }
+        input:checked + .slider:before { transform: translateX(27px); }
+
+        .wifi-input { 
+            width: 100%; padding: 14px; margin: 10px 0; border-radius: 12px; 
+            border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); 
+            color: white; outline: none;
+        }
+        .btn-save { 
+            background: var(--theme-color); color: white; border: none; 
+            padding: 14px; width: 100%; border-radius: 12px; cursor: pointer; font-weight: bold; margin-top: 10px;
+        }
+
+        .wifi-panel { 
+            display: none; position: absolute; inset: 0; background: #000; 
+            z-index: 35; flex-direction: column; justify-content: center; padding: 40px; 
+            border-radius: 23px;
+        }
+
+        /* Transizione di Pagina (Clean Fade) */
+        .page-transition {
+            position: fixed; inset: 0; 
+            background: #0f0f1b; 
+            z-index: 9999;
+            pointer-events: none; 
+            transition: opacity 0.4s ease;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .page-transition.active { opacity: 1; pointer-events: auto; }
+        .page-transition.hidden { opacity: 0; }
+    </style>
+</head>
+<body>
+    <div id="pageTransition" class="page-transition">
+        <div style="color: var(--theme-color); font-size: 10px; letter-spacing: 5px; font-weight: bold; text-transform: uppercase; animation: pulse 1.5s infinite;">Caricamento</div>
+    </div>
+    <nav class="navbar">
+        <span style="font-size: 14px; font-weight: bold; letter-spacing: 2px; color: var(--theme-color);">LIGHTHOUSE <span style="font-weight: 300; opacity: 0.6; color: white;">BETA</span></span>
+        <div style="display:flex; gap:10px;">
+            <button class="nav-btn" onclick="navigateTo('analytics.html')">Analytics</button>
+            <button class="nav-btn" onclick="navigateTo('topology.html')">Topology</button>
+            <button class="nav-btn" onclick="navigateTo('automations.html')">Automations</button>
+            <button class="nav-btn" onclick="navigateTo('admin.html')">Admin</button>
+            <button class="nav-btn" onclick="toggleWifiMain()">WiFi Setup</button>
+            <button class="nav-btn" style="background: rgba(192,57,43,0.3); border-color: #c0392b;" onclick="rebootAll()">Reboot All</button>
+        </div>
+    </nav>
+
+    <div class="cards-grid">
+        <!-- CARD 1 (MAIN): Lab Elettronica -->
+        <div class="card" id="main-card" style="background-image: url('https://agnelli.it/wp-content/uploads/2025/03/labelettronica-3-1024x576.jpeg');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)">
+                <div class="menu-dots">⋮</div>
+            </div>
+
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select id="mode-select" class="wifi-input" onchange="setMode()" style="padding: 10px; margin-bottom: 20px;">
+                    <option value="0">Interruttore Classico</option>
+                    <option value="1">Pulsante Temporaneo</option>
+                </select>
+                
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div id="chart" class="chart-container"></div>
+                
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;">
+                    <button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button>
+                    <button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button>
+                    <button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button>
+                </div>
+            </div>
+
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);">
+                    <p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Lab_Electron_WiFi</span></p>
+                    <p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p>
+                </div>
+                <input type="text" id="new-ssid" class="wifi-input" placeholder="Nuovo SSID">
+                <input type="password" id="new-pass" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button>
+                <button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+
+            <div class="card-content">
+                <div class="room-status" style="color: #2ecc71;">Online • Live</div>
+                <h2>Lab Elettronica</h2>
+                <div class="row">
+                    <span style="font-size: 14px; opacity: 0.7;">Stato Luce</span>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span id="led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">---</span>
+                        <div id="led-indicator" class="led"></div>
+                    </div>
+                </div>
+                <div class="row">
+                    <span style="font-size: 14px; opacity: 0.7;">Alimentazione</span>
+                    <label class="switch">
+                        <input type="checkbox" id="relay-toggle" onchange="toggleRelay()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD 2: Magazzino Ricambi -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)">
+                <div class="menu-dots">⋮</div>
+            </div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;">
+                    <option value="0">Interruttore Classico</option>
+                    <option value="1">Pulsante Temporaneo</option>
+                </select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;">
+                    <button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button>
+                    <button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button>
+                    <button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button>
+                </div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);">
+                    <p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Magazzino_WiFi</span></p>
+                    <p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p>
+                </div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID">
+                <input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button>
+                <button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #2ecc71;">Online • Demo</div>
+                <h2>Magazzino Ricambi</h2>
+                <div class="row">
+                    <span style="font-size: 14px; opacity: 0.7;">Stato Luce</span>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">LUCE</span>
+                        <div class="led dummy-led led-on"></div>
+                    </div>
+                </div>
+                <div class="row">
+                    <span style="font-size: 14px; opacity: 0.7;">Alimentazione</span>
+                    <label class="switch">
+                        <input type="checkbox" class="dummy-toggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- CARD 3: Ufficio Direzione -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1497366216548-37526070297c?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)"><div class="menu-dots">⋮</div></div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;"><option value="0">Interruttore Classico</option><option value="1">Pulsante Temporaneo</option></select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;"><button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button><button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button><button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button></div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);"><p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Ufficio_Dir</span></p><p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p></div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID"><input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button><button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #e74c3c;">Offline • Demo</div>
+                <h2>Ufficio Direzione</h2>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Stato Luce</span><div style="display: flex; align-items: center; gap: 12px;"><span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">BUIO</span><div class="led dummy-led"></div></div></div>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Alimentazione</span><label class="switch"><input type="checkbox" class="dummy-toggle"><span class="slider"></span></label></div>
+            </div>
+        </div>
+
+        <!-- CARD 4: Sala Riunioni -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1431540015161-0bf868a2d407?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)"><div class="menu-dots">⋮</div></div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;"><option value="0">Interruttore Classico</option><option value="1">Pulsante Temporaneo</option></select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;"><button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button><button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button><button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button></div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);"><p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Meeting_Room</span></p><p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p></div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID"><input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button><button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #2ecc71;">Online • Demo</div>
+                <h2>Sala Riunioni</h2>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Stato Luce</span><div style="display: flex; align-items: center; gap: 12px;"><span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">LUCE</span><div class="led dummy-led led-on"></div></div></div>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Alimentazione</span><label class="switch"><input type="checkbox" class="dummy-toggle" checked><span class="slider"></span></label></div>
+            </div>
+        </div>
+
+        <!-- CARD 5: Linea Assemblaggio -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1504917595217-d4dc5ebe6122?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)"><div class="menu-dots">⋮</div></div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;"><option value="0">Interruttore Classico</option><option value="1">Pulsante Temporaneo</option></select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;"><button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button><button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button><button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button></div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);"><p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Assembly_Line</span></p><p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p></div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID"><input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button><button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #2ecc71;">Online • Demo</div>
+                <h2>Linea Assemblaggio</h2>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Stato Luce</span><div style="display: flex; align-items: center; gap: 12px;"><span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">LUCE</span><div class="led dummy-led led-on"></div></div></div>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Alimentazione</span><label class="switch"><input type="checkbox" class="dummy-toggle" checked><span class="slider"></span></label></div>
+            </div>
+        </div>
+
+        <!-- CARD 6: Reparto Verniciatura -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1589939705384-5185137a7f0f?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)"><div class="menu-dots">⋮</div></div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;"><option value="0">Interruttore Classico</option><option value="1">Pulsante Temporaneo</option></select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;"><button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button><button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button><button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button></div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);"><p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Paint_Dept</span></p><p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p></div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID"><input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button><button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #2ecc71;">Online • Demo</div>
+                <h2>Reparto Verniciatura</h2>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Stato Luce</span><div style="display: flex; align-items: center; gap: 12px;"><span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">LUCE</span><div class="led dummy-led led-on"></div></div></div>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Alimentazione</span><label class="switch"><input type="checkbox" class="dummy-toggle" checked><span class="slider"></span></label></div>
+            </div>
+        </div>
+
+        <!-- CARD 7: Mensa Aziendale -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1555396273-367ea4eb4db5?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)"><div class="menu-dots">⋮</div></div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;"><option value="0">Interruttore Classico</option><option value="1">Pulsante Temporaneo</option></select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;"><button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button><button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button><button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button></div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);"><p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Mensa_Guest</span></p><p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p></div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID"><input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button><button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #e74c3c;">Offline • Demo</div>
+                <h2>Mensa Aziendale</h2>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Stato Luce</span><div style="display: flex; align-items: center; gap: 12px;"><span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">BUIO</span><div class="led dummy-led"></div></div></div>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Alimentazione</span><label class="switch"><input type="checkbox" class="dummy-toggle"><span class="slider"></span></label></div>
+            </div>
+        </div>
+
+        <!-- CARD 8: Controllo Qualità -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)"><div class="menu-dots">⋮</div></div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;"><option value="0">Interruttore Classico</option><option value="1">Pulsante Temporaneo</option></select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;"><button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button><button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button><button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button></div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);"><p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">QC_Lab_Net</span></p><p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p></div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID"><input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button><button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #2ecc71;">Online • Demo</div>
+                <h2>Controllo Qualità</h2>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Stato Luce</span><div style="display: flex; align-items: center; gap: 12px;"><span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">LUCE</span><div class="led dummy-led led-on"></div></div></div>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Alimentazione</span><label class="switch"><input type="checkbox" class="dummy-toggle" checked><span class="slider"></span></label></div>
+            </div>
+        </div>
+
+        <!-- CARD 9: Data Center -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1558494949-ef010cbdcc31?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)"><div class="menu-dots">⋮</div></div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;"><option value="0">Interruttore Classico</option><option value="1">Pulsante Temporaneo</option></select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;"><button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button><button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button><button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button></div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);"><p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Server_Room_5G</span></p><p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p></div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID"><input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button><button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #2ecc71;">Online • Demo</div>
+                <h2>Data Center</h2>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Stato Luce</span><div style="display: flex; align-items: center; gap: 12px;"><span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">LUCE</span><div class="led dummy-led led-on"></div></div></div>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Alimentazione</span><label class="switch"><input type="checkbox" class="dummy-toggle" checked><span class="slider"></span></label></div>
+            </div>
+        </div>
+
+        <!-- CARD 10: Area Esterna -->
+        <div class="card card-dummy" style="background-image: url('https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?q=80&w=1000&auto=format&fit=crop');">
+            <div class="menu-dots-container" onclick="toggleDetails(this)"><div class="menu-dots">⋮</div></div>
+            <div class="details-overlay">
+                <h3 style="margin: 0 0 10px 0; font-weight: 500; opacity: 0.9;">Dettagli</h3>
+                <label style="font-size: 11px; opacity: 0.6; margin-bottom: 5px; display: block;">MODALITÀ OPERATIVA</label>
+                <select class="wifi-input" style="padding: 10px; margin-bottom: 20px;"><option value="0">Interruttore Classico</option><option value="1">Pulsante Temporaneo</option></select>
+                <p style="font-size: 11px; color: var(--theme-color); letter-spacing: 1px; font-weight: bold; margin: 0;">GRAFICO ATTIVITÀ</p>
+                <div class="chart-container"></div>
+                <div style="display:flex; flex-direction: column; gap:10px; margin-top:auto;"><button class="nav-btn" style="width:100%;" onclick="toggleWifi(this)">WIFI SETUP</button><button class="nav-btn" style="width:100%; background: #c0392b; border-color: #e74c3c;" onclick="rebootCard(this)">REBOOT</button><button onclick="toggleDetails(this)" style="background:none; border:none; color:#555; cursor:pointer; font-size: 11px; letter-spacing: 1px; margin-top: 5px;">CHIUDI</button></div>
+            </div>
+            <div class="wifi-panel">
+                <h3 style="color:white; margin-top:0;">Configurazione Rete</h3>
+                <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.1);"><p style="font-size: 11px; opacity: 0.6; margin: 0 0 5px 0;">RETE ATTUALE: <span style="color: white; font-weight: bold;">Outdoor_Sec</span></p><p style="font-size: 11px; opacity: 0.6; margin: 0;">PASSWORD: <span style="color: white; font-weight: bold;">********</span></p></div>
+                <input type="text" class="wifi-input" placeholder="Nuovo SSID"><input type="password" class="wifi-input" placeholder="Nuova Password">
+                <button class="btn-save" onclick="saveWifi(this)">SALVA E CONNETTI</button><button onclick="toggleWifi(this)" style="background:none; border:none; color:#666; margin-top:20px; cursor:pointer;">Indietro</button>
+            </div>
+            <div class="card-content">
+                <div class="room-status" style="color: #e74c3c;">Offline • Demo</div>
+                <h2>Area Esterna</h2>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Stato Luce</span><div style="display: flex; align-items: center; gap: 12px;"><span class="dummy-led-text" style="font-size: 11px; color: #666; font-weight: bold; text-transform: uppercase;">BUIO</span><div class="led dummy-led"></div></div></div>
+                <div class="row"><span style="font-size: 14px; opacity: 0.7;">Alimentazione</span><label class="switch"><input type="checkbox" class="dummy-toggle"><span class="slider"></span></label></div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="script.js"></script>
+</body>
+</html>
